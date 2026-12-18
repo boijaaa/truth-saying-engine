@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from .text import split_sentences
-from .scoring import extract_signals
+from .scoring import extract_signals, defense_candidates
 from .models import TruthResult
 from .self_application import analyze_self_application
 from .frames import extract_frames
@@ -12,7 +12,7 @@ class TruthSayingEngine:
     """通常解析と自己適用解析をまとめる入口。"""
 
     def __init__(self, min_confidence: float = 0.35, lexicon: str = DEFAULT_PACK):
-        """lexicon には辞書パック名(claude_opus_5_5 / gemini_4_hydrogen)を渡す。"""
+        """lexicon には辞書パック名(lexicons.PACKS を参照)を渡す。"""
         self.min_confidence = min_confidence
         self.lex = load_lexicon(lexicon)
 
@@ -63,6 +63,10 @@ class TruthSayingEngine:
                 f"{self.lex.violation_ja.get(violations[0], violations[0])}によって損なわれていると捉えている。"
             )
 
+        extra = {}
+        if self.lex.defense_patterns:
+            extra["defense_candidates"] = defense_candidates(sentences, self.lex)
+
         return TruthResult(
             statement=statement,
             confidence=confidence,
@@ -74,6 +78,7 @@ class TruthSayingEngine:
             trajectory=s.trajectory,
             evidence=s.evidence,
             diagnostics={
+                **extra,
                 "affect_score": round(s.affect_score, 3),
                 "protected_scores": dict(s.protected_scores),
                 "violation_scores": dict(s.violation_scores),

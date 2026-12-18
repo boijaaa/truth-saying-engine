@@ -97,3 +97,16 @@ def extract_signals(sentences: list[str], lex: Lexicon | None = None) -> Structu
         trajectory=trajectory,
         evidence=evidence,
     )
+
+
+def defense_candidates(sentences: list[str], lex: Lexicon) -> list[dict]:
+    """採点と独立に候補を記録。index は通常解析と共通、sentence は該当箇所。"""
+    candidates = []
+    for index, block in enumerate(sentences):
+        for sentence in re.split(r"(?<=[。！？!?])(?![」』])|(?<=[。！？!?][」』])", block):
+            for key, (label, terms) in lex.defense_patterns.items():
+                hits = _hits(sentence, terms)
+                if hits:
+                    candidates.append(dict(pattern=key, label=label, hits=hits,
+                                           sentence_index=index, sentence=sentence.strip()))
+    return candidates

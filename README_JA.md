@@ -33,6 +33,7 @@ LLMや埋め込みは使っていません。辞書(キーワード)と文の骨
 
 - `claude_opus_5_5`(既定)
 - `gemini_4_hydrogen`
+- `gpt_6_3_relational`（対人関係・防衛表現候補）
 
 ```python
 engine = TruthSayingEngine(lexicon="gemini_4_hydrogen")
@@ -97,3 +98,20 @@ tests/                テスト
 
 - [residual-processing-variables](https://github.com/boijaaa/residual-processing-variables)
 - [hoho-consciousness-engine](https://github.com/boijaaa/hoho-consciousness-engine)
+
+## 対人関係辞書 v1.1
+
+```python
+from truth_saying import TruthSayingEngine
+
+engine = TruthSayingEngine(lexicon="gpt_6_3_relational")
+result = engine.analyze("会いたい。仕方がなかった。考えないようにした。")
+for item in result.diagnostics["defense_candidates"]:
+    print(item["label"], item["hits"], item["sentence"])
+```
+
+CLI では python -m truth_saying.cli --lexicon gpt_6_3_relational your_text.txt を使用します。
+通常解析で保護価値14種、侵害14種、対象10種を扱います。防衛表現9種は語句一致の候補で、採点には加算しません。
+sentence_index は既存の evidence と同じ0始まりの文ブロック番号です。sentence はその中の該当文です。
+否定や引用、発話者の区別は行いません。修復行動などには日常的な用法もあり、心理状態は確定できません。
+価値の衝突や関係固有の非対称性の判定は含みません。
