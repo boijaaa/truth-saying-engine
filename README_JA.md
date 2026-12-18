@@ -99,7 +99,7 @@ tests/                テスト
 - [residual-processing-variables](https://github.com/boijaaa/residual-processing-variables)
 - [hoho-consciousness-engine](https://github.com/boijaaa/hoho-consciousness-engine)
 
-## 対人関係辞書 v1.1
+## 対人関係辞書 v2.0
 
 ```python
 from truth_saying import TruthSayingEngine
@@ -114,4 +114,25 @@ CLI では python -m truth_saying.cli --lexicon gpt_6_3_relational your_text.txt
 通常解析で保護価値14種、侵害14種、対象10種を扱います。防衛表現9種は語句一致の候補で、採点には加算しません。
 sentence_index は既存の evidence と同じ0始まりの文ブロック番号です。sentence はその中の該当文です。
 否定や引用、発話者の区別は行いません。修復行動などには日常的な用法もあり、心理状態は確定できません。
-価値の衝突や関係固有の非対称性の判定は含みません。
+
+保護価値と侵害の各項目を concepts（概念）、predicates（述語）、expressions（日常表現）に整理し、採点時は同じ重みで照合します。
+
+### 価値の衝突・自己適用・時系列
+
+```python
+from truth_saying import TruthSayingEngine
+engine = TruthSayingEngine(lexicon="gpt_6_3_relational")
+r = engine.analyze("自分で決めたい。しかし、安心も欲しい。")
+print(r.diagnostics["value_conflicts"])
+rr = engine.analyze_reflexive("全て報告してほしい。", "報告しなくていい。", "部下", "自分")
+print(rr.recursive_truth_saying)
+history = engine.analyze_timeline([
+    ("異動前", "安心より自由を優先する。"),
+    ("異動後", "自由より安心を優先する。"),
+])
+print(history["changes"])
+```
+
+- v1.2 は6組の価値が逆接を挟む場合に候補を返します。同じ文か直前の文を参照し、indices は units で句点等を分割した後の0始まりの番号です。
+- v1.3 は他者への要求と自分への許容をこの順で渡します。自由、忠誠、受容、情報開示、依存、役割の優先、尊厳の7軸で照合し、blind_spots に追加します。スコアは語の一致に基づく目安です。
+- v2.0 は同じ主体の本文を時系列順に渡します。時期名は一意にしてください。periods に根拠文と各価値の出現文数・割合・衝突候補・明示的な優先表現を保存します。changes の delta は後期の割合から前期の割合を引いた差です。空の時期を挟む比較は None です。priority_change は両期に「を優先する」「が最優先」などの明示表現があり、検出した価値の集合が変わった場合にだけ返します。話者は自動識別しません。引用、否定、皮肉や第三者への言及で誤検出し得ます。

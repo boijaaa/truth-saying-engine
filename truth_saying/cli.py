@@ -19,6 +19,8 @@ def main():
 
     print(r.statement)
     print("confidence:", r.confidence)
+    for item in r.diagnostics.get("value_conflicts", []):
+        print("価値の衝突候補", item["values"], item["evidence"])
     for item in r.diagnostics.get("defense_candidates", []):
         print("防衛表現候補", item["label"], item["hits"], item["sentence"])
 

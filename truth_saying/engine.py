@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from .relational import conflicts, timeline, units
 from .text import split_sentences
 from .scoring import extract_signals, defense_candidates
 from .models import TruthResult
@@ -67,6 +68,9 @@ class TruthSayingEngine:
         if self.lex.defense_patterns:
             extra["defense_candidates"] = defense_candidates(sentences, self.lex)
 
+        if self.lex.value_conflicts:
+            extra["value_conflicts"] = list(conflicts(list(units(text)), self.lex))
+
         return TruthResult(
             statement=statement,
             confidence=confidence,
@@ -111,3 +115,7 @@ class TruthSayingEngine:
             internal_target,
             self.lex,
         )
+
+    def analyze_timeline(self, periods):
+        """同じ主体について、入力順に (時期名, 本文) を比較する。"""
+        return timeline(periods, self.lex)

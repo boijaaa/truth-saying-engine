@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 
+from .relational import relational_spots
 from .frames import extract_frames, rhetoric_profile
 from .lexicons import Lexicon, load_lexicon
 from .models import ReflexiveAnalysis, SelfApplicationBlindSpot
@@ -204,6 +205,9 @@ def analyze_self_application(
             )
         )
 
+    relational = list(relational_spots(external_text, internal_text, external_target, internal_target, lex))
+    blind_spots.extend(relational)
+
     diagnostics = {
         "external_scope": ext_scope,
         "internal_scope": int_scope,
@@ -226,7 +230,9 @@ def analyze_self_application(
 
     universal = [x for x in blind_spots if x.criterion == "universalization_asymmetry"]
 
-    if universal:
+    if relational:
+        recursive_truth = " ".join(spot.explanation for spot in relational)
+    elif universal:
         recursive_truth = (
             f"あなたは、{external_target}の局所的な問題を文明・人類レベルまで一般化する一方、"
             f"{internal_target}の同型問題はそこまで普遍化していない可能性がある。"
