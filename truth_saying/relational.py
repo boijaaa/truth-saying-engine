@@ -93,3 +93,36 @@ def timeline(periods, lex):
                             "priority_change": change})
         rows.append(row)
     return {"periods": rows, "changes": changes}
+
+
+# 行為と表明の組み合わせ。単なる価値語の出現は表明と数えない。
+_ACTIONS = {
+    "autonomy": ("勝手に決め", "相談せず決定", "許可なく決定", "自由を奪", "行動を制限", "同行を強制"),
+    "dignity": ("見下した", "馬鹿にした", "侮辱した", "恥をかかせ"),
+    "reciprocity": ("負担を押し付け", "一方的に要求", "自分だけ免除"),
+    "security": ("約束を破", "裏切った", "嘘をついた"),
+}
+_ENDORSE = re.compile(r"尊重|大切|守りたい|守る|重視|望む|優先|してほしい|生きてほしい|認める|求める")
+_HYPOTHETICAL = re.compile(r"たら|ならば|としたら|べきでは|するな|てはいけない|された|奪われ|すべきでない|のは禁止")
+
+
+def action_conflicts(records):
+    """Look for nearby declarations and conflicting conduct by the same speaker."""
+    recent = {}
+    for i, row in enumerate(records):
+        if row["quoted"] or row["negated"] or not row["selected"]:
+            recent.clear()
+            continue
+        text = row["text"]
+        if _HYPOTHETICAL.search(text):
+            continue
+        for value, actions in _ACTIONS.items():
+            action = next((a for a in actions if a in text), None)
+            if action and value in recent:
+                j, earlier = recent[value]
+                x, y = earlier["affected"], row["affected"]
+                if i - j <= 3 and not (x and y and x != y and y != "本人"):
+                    yield dict(value=value, action=action, evidence=[earlier["text"], text],
+                               indices=[j, i], actor=earlier["actor"] or row["actor"])
+            if value in row["values"] and _ENDORSE.search(text) and not action:
+                recent[value] = i, row

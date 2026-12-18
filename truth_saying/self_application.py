@@ -205,7 +205,23 @@ def analyze_self_application(
             )
         )
 
-    relational = list(relational_spots(external_text, internal_text, external_target, internal_target, lex))
+    relational = []
+    if lex.relational_rules:
+        from .frames import contextual_frames
+
+        def unquoted(text):
+            return "\n".join(row["text"] for row in contextual_frames(text) if not row["quoted"])
+
+        relational = list(relational_spots(unquoted(external_text), unquoted(internal_text),
+                                           external_target, internal_target, lex))
+    standards = list(compare_standards(external_text, internal_text)) if lex.relational_rules else []
+    for pair in standards:
+        a, b = pair["evidence"]
+        relational.append(SelfApplicationBlindSpot(
+            criterion="same_action_standard", external_target=external_target,
+            internal_target=internal_target, external_evidence=[a], internal_evidence=[b],
+            asymmetry_type="同一行為への基準の違い", score=0.37,
+            explanation=f"「{pair['action']}」の扱いが「{a}」と「{b}」で異なる可能性がある。"))
     blind_spots.extend(relational)
 
     diagnostics = {
@@ -215,6 +231,9 @@ def analyze_self_application(
         "external_rhetoric": rhetoric_profile(external_text, lex),
         "internal_rhetoric": rhetoric_profile(internal_text, lex),
     }
+
+    if lex.relational_rules:
+        diagnostics["standards"] = standards
 
     if not blind_spots:
         return ReflexiveAnalysis(
@@ -251,3 +270,41 @@ def analyze_self_application(
         internal_frames=int_frames,
         diagnostics=diagnostics,
     )
+
+
+# 同じ行為への義務・免除、禁止・許可を動詞句の一致で照合する。
+_MODAL = re.compile(
+    r"(?P<action>[一-龥ァ-ヶー]{1,16})(?P<form>しなければならない|すべきだ?|が義務|"
+    r"する必要はない|しなくて(?:も)?いい|は禁止|してはいけない|しても(?:よい|いい)|が許される)"
+)
+_FORMS = {
+    "required": ("しなければならない", "すべき", "すべきだ", "が義務"),
+    "exempt": ("する必要はない", "しなくていい", "しなくてもいい"),
+    "forbidden": ("は禁止", "してはいけない"),
+    "allowed": ("してもよい", "してもいい", "が許される"),
+}
+
+
+def _standards(text):
+    from .frames import contextual_frames
+
+    for row in contextual_frames(text):
+        if row["quoted"]:
+            continue
+        for hit in _MODAL.finditer(row["text"]):
+            if re.match(r"ではない|とは限らない|とは思わない|わけではない", row["text"][hit.end():]):
+                continue
+            mode = next(k for k, forms in _FORMS.items() if hit["form"] in forms)
+            yield hit["action"], mode, row["text"]
+
+
+def compare_standards(external, internal):
+    outside, inside = list(_standards(external)), list(_standards(internal))
+    for action in sorted({a for a, _, _ in outside} & {a for a, _, _ in inside}):
+        left = {m: t for a, m, t in outside if a == action}
+        right = {m: t for a, m, t in inside if a == action}
+        if len(left) != 1 or len(right) != 1:
+            continue
+        if set(left) | set(right) in ({"required", "exempt"}, {"forbidden", "allowed"}):
+            yield dict(action=action, external=next(iter(left)), internal=next(iter(right)),
+                       evidence=[*left.values(), *right.values()])

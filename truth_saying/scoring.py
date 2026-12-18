@@ -110,3 +110,15 @@ def defense_candidates(sentences: list[str], lex: Lexicon) -> list[dict]:
                     candidates.append(dict(pattern=key, label=label, hits=hits,
                                            sentence_index=index, sentence=sentence.strip()))
     return candidates
+
+
+def contextual_signals(records, lex):
+    """Collect raw hits even when a statement is excluded from speaker scores."""
+    selected = []
+    for record in records:
+        for key, mapping in (("values", lex.protected_values), ("violations", lex.violations)):
+            record[key] = {label: found for label, terms in mapping.items()
+                           if (found := _hits(record["text"], terms))}
+        if record["selected"]:
+            selected.append(record["text"])
+    return selected

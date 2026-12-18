@@ -119,3 +119,46 @@ class TruthSayingEngine:
     def analyze_timeline(self, periods):
         """同じ主体について、入力順に (時期名, 本文) を比較する。"""
         return timeline(periods, self.lex)
+
+    def analyze_context(self, text: str, speaker: str | None = None):
+        """明示された主体で絞り込む。主語省略は候補として残す。"""
+        from .frames import contextual_frames
+        from .scoring import contextual_signals
+        from .relational import action_conflicts
+
+        topics = {word for terms in self.lex.protected_values.values() for word in terms}
+        records = contextual_frames(text, speaker, topics)
+        selected = contextual_signals(records, self.lex)
+        result = self.analyze("\n".join(selected))
+        result.diagnostics["clauses"] = records
+        if self.lex.value_conflicts:
+            result.diagnostics["action_conflicts"] = list(action_conflicts(records))
+            # 除外箇所をまたいで別の文に逆接が接続されるのを防ぐ。
+            masked = list(text)
+            for row in records:
+                if not row["selected"]:
+                    masked[row["start"]:row["end"]] = "。" * (row["end"] - row["start"])
+            result.diagnostics["value_conflicts"] = list(conflicts(list(units("".join(masked))), self.lex))
+        return result
+
+    def compare_packs(self, text: str, speaker: str | None = None):
+        """同じ文を全辞書で解析し、ラベル体系に依存しない一致語も返す。"""
+        from .lexicons import PACKS
+
+        results, index = {}, {}
+        for name in PACKS:
+            engine = TruthSayingEngine(min_confidence=self.min_confidence, lexicon=name)
+            result = engine.analyze_context(text, speaker)
+            results[name] = result
+            for row in result.diagnostics["clauses"]:
+                if row["selected"]:
+                    for kind in ("values", "violations"):
+                        for label, hits in row[kind].items():
+                            for word in hits:
+                                labels = index.setdefault(word, {}).setdefault(name, set())
+                                labels.add((kind, label))
+        matches = {word: {name: sorted(labels) for name, labels in groups.items()}
+                   for word, groups in index.items()}
+        return {"results": results,
+                "shared": {w: g for w, g in matches.items() if len(g) > 1},
+                "unique": {w: g for w, g in matches.items() if len(g) == 1}}
