@@ -9,3 +9,7 @@ python -m pytest -q
 python examples/reflexive_example.py
 PYTHONPATH=. python -m truth_saying.cli your_text.txt
 ```
+
+## Related repositories
+
+- [Structural-Intervention-Engine](https://github.com/boijaaa/Structural-Intervention-Engine) (SIE): explores what to change next in a hand-built causal graph

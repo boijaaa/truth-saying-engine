@@ -97,3 +97,4 @@ tests/                テスト
 
 - [residual-processing-variables](https://github.com/boijaaa/residual-processing-variables)
 - [hoho-consciousness-engine](https://github.com/boijaaa/hoho-consciousness-engine)
+- [Structural-Intervention-Engine](https://github.com/boijaaa/Structural-Intervention-Engine)（SIE）：手で書いた因果グラフで「次に何を変えるか」を探す
