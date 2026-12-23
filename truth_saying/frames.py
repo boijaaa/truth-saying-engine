@@ -56,7 +56,7 @@ def extract_frames(text: str, lex: Lexicon | None = None) -> list[FrameHit]:
         body = _CONNECTIVES.sub("、", sentence).lstrip("、")
         found = []
         seen = set()
-        for pattern, role in FRAMES:
+        for rank, (pattern, role) in enumerate(FRAMES):
             m = pattern.search(body)
             if not m:
                 continue
@@ -65,8 +65,9 @@ def extract_frames(text: str, lex: Lexicon | None = None) -> list[FrameHit]:
             if not slot or slot in _FRAGMENTS or slot in lex.target_stopwords or (role, slot) in seen:
                 continue
             seen.add((role, slot))
-            found.append((m.end("slot"), FrameHit(i, sentence, role, slot, layers)))
-        # 型の並び順ではなく、文中に現れた順に返す(「欧米は日本では」なら欧米が先)
+            found.append(((rank > 0, m.end("slot")), FrameHit(i, sentence, role, slot, layers)))
+        # 「Xの問題は」を最優先にする(「日本では、欧米の問題は」なら欧米が先)。
+        # 残りは文中に現れた順に返す(「欧米は日本では」なら欧米が先)
         hits.extend(hit for _, hit in sorted(found, key=lambda x: x[0]))
     return hits
 

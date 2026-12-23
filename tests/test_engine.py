@@ -83,11 +83,21 @@ def test_pronoun_it_is_not_information_technology():
     assert engine.analyze("IT業界は大きい。").target == "technology"
 
 
-def test_repeated_neutral_text_is_not_called_a_concern():
-    # 文ごとに改行されていても、否定的な語がなければ懸念と言い切らない
-    r = TruthSayingEngine().analyze("\n".join(["AI is a technology."] * 20))
+def test_quiet_criticism_without_negative_words_is_kept():
+    # 否定的な語がなくても、価値や対象の証拠が十分なら懸念として拾う
+    r = TruthSayingEngine().analyze("\n".join(["AIには透明性と説明責任と事実が必要だ。"] * 5))
 
-    assert r.confidence == 0
+    assert r.diagnostics["affect_score"] == 0
+    assert r.confidence == 0.667
+    assert r.statement == "あなたは、技術やAIを強い懸念の対象として見ている。"
+
+
+def test_unknown_target_without_negative_words_stays_cautious():
+    # 辞書にない対象は、否定的な語がない文章では 0 点として確信度に入る
+    r = TruthSayingEngine().analyze("\n".join(["ザルツは事実と論理と証拠を大切にする。"] * 5))
+
+    assert r.target == "ザルツ"
+    assert r.confidence == 0.333
     assert "生成できない" in r.statement
 
 
