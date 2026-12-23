@@ -1,3 +1,5 @@
+import pytest
+
 from truth_saying import TruthSayingEngine
 from truth_saying.frames import extract_frames
 
@@ -47,3 +49,33 @@ def test_connective_is_not_a_target():
     frames = extract_frames("歴史や思想、さらには文明そのものと関係している。")
 
     assert all(f.slot != "さら" for f in frames)
+
+
+@pytest.mark.parametrize("text, expected", [
+    # 指示語の切れ端「こ」「そ」を対象にしない
+    ("この問題は深刻だ。", []),
+    ("しかしその問題は大きい。", []),
+    # 接続語の後に読点があっても主題を拾う
+    ("しかし、ザルツは傲慢だ。", ["ザルツ"]),
+    ("実はザルツは強い。", ["ザルツ"]),
+    # 否定の「ではない」を場所の「では」と間違えない
+    ("ザルツは民主主義ではない。", ["ザルツ"]),
+    ("ザルツではなくモルンは強い。", ["モルン"]),
+    # 主題と場所を一つの名前にくっつけず、文中の順に返す
+    ("ザルツは日本では評価されない。", ["ザルツ", "日本"]),
+    # 代名詞は対象名にしない
+    ("私たちは違う。", []),
+    ("これは嘘だ。", []),
+    ("ザルツとは違う。", []),
+    # 正しい名前は壊さない
+    ("霞が関では忖度がある。", ["霞が関"]),
+    ("日本ではなかなか進まない。", ["日本"]),
+])
+def test_target_extraction(text, expected):
+    assert [f.slot for f in extract_frames(text) if f.role == "target"] == expected
+
+
+def test_cause_does_not_include_the_topic():
+    frames = extract_frames("この混乱は宗教に起因する。")
+
+    assert [f.slot for f in frames if f.role == "cause"] == ["宗教"]

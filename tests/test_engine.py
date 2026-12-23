@@ -74,3 +74,29 @@ def test_english_interpretability_signals():
     assert r.protected_values[0] == "transparency_and_understanding"
     assert "opacity_and_unaccountability" in r.violations
     assert r.target == "technology"
+
+
+def test_pronoun_it_is_not_information_technology():
+    engine = TruthSayingEngine()
+
+    assert not engine.analyze("It is raining and it is cold.").diagnostics["target_scores"]
+    assert engine.analyze("IT業界は大きい。").target == "technology"
+
+
+def test_repeated_neutral_text_is_not_called_a_concern():
+    # 文ごとに改行されていても、否定的な語がなければ懸念と言い切らない
+    r = TruthSayingEngine().analyze("\n".join(["AI is a technology."] * 20))
+
+    assert r.confidence == 0
+    assert "生成できない" in r.statement
+
+
+def test_finding_a_target_does_not_lower_confidence():
+    engine = TruthSayingEngine(lexicon="gemini_4_hydrogen")
+
+    with_target = engine.analyze("ザルツ庁は嘘を隠蔽した。深刻な権力の支配だ。")
+    without = engine.analyze("嘘を隠蔽した。深刻な権力の支配だ。")
+
+    assert with_target.target == "ザルツ庁"
+    assert without.target is None
+    assert with_target.confidence == without.confidence

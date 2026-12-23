@@ -20,6 +20,10 @@ class StructuralSignals:
     evidence: list[Evidence]
 
 
+# 小文字にすると普通の英単語になる略語(IT と代名詞 it)は、大文字小文字を区別する
+_CASE_SENSITIVE_TERMS = {"IT"}
+
+
 def _hits(sentence: str, terms) -> list[str]:
     """文中に含まれる語を返す。
 
@@ -31,7 +35,8 @@ def _hits(sentence: str, terms) -> list[str]:
     for term in terms:
         if re.search(r"[A-Za-z0-9]", term):
             pattern = rf"(?<![A-Za-z0-9_]){re.escape(term)}(?![A-Za-z0-9_])"
-            if re.search(pattern, sentence, flags=re.IGNORECASE):
+            flags = 0 if term in _CASE_SENSITIVE_TERMS else re.IGNORECASE
+            if re.search(pattern, sentence, flags=flags):
                 hits.append(term)
         elif term in sentence:
             hits.append(term)
