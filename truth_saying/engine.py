@@ -35,16 +35,22 @@ class TruthSayingEngine:
         affect = "anger" if s.affect_score >= 0.42 else "concern"
 
         components = [s.affect_score]
-        if target:
+        # フレームから取り出した対象には辞書スコアがない。0 点として平均に入れると
+        # 対象が見つかったせいで確信度が下がるので、スコアがあるときだけ数える。
+        if target in s.target_scores:
             components.append(min(1.0, s.target_scores[target] / 2))
         if protected:
             components.append(min(1.0, s.protected_scores[protected[0]] / 2))
         if violations:
             components.append(min(1.0, s.violation_scores[violations[0]] / 2))
 
-        confidence = round(sum(components) / len(components), 3)
+        # 否定的な語が一つもない文章では「怒り」も「懸念」も主張できない
+        if s.affect_score > 0:
+            confidence = round(sum(components) / len(components), 3)
+        else:
+            confidence = 0.0
 
-        if confidence < self.min_confidence:
+        if s.affect_score <= 0 or confidence < self.min_confidence:
             statement = "十分な構造的証拠がなく、Truth Saying を安定して生成できない。"
         elif affect == "anger" and protected and violations:
             statement = (

@@ -69,6 +69,13 @@ def _hits(text: str, terms) -> list[str]:
     return [t for t in terms if t in text]
 
 
+def _without_names(text: str, names) -> str:
+    """対象の名前を文章から外す。前後の語がつながらないよう読点に置き換える。"""
+    for name in sorted({n for n in names if n}, key=len, reverse=True):
+        text = text.replace(name, "、")
+    return text
+
+
 def _max_universalization_scope(
     text: str, lex: Lexicon, exclude: list[str] | None = None
 ) -> tuple[int, list[str]]:
@@ -81,14 +88,13 @@ def _max_universalization_scope(
     3: 文化・宗教・歴史
     4: 文明・人類・普遍
 
-    - exclude に渡した語(フレームで取り出した対象名)は、規模の判定から外す。
+    - exclude に渡した語(フレームで取り出した対象名と、渡されたラベル)は、規模の判定から外す。
       「日本では一部の…」の「日本」のように、対象の名前を書いただけで
       スコープが上がらないようにするため。
     - 引き上げの操作(そのもの・さらには等)があれば +1、
       押し下げの操作(一部・局所等)があれば -1 する。
     """
-    for name in sorted(exclude or [], key=len, reverse=True):
-        text = text.replace(name, "")
+    text = _without_names(text, exclude or [])
 
     level = 0
     evidence: list[str] = []
@@ -145,14 +151,18 @@ def analyze_self_application(
     external_target = _first_target(ext_frames, external_target, DEFAULT_EXTERNAL)
     internal_target = _first_target(int_frames, internal_target, DEFAULT_INTERNAL)
 
-    ext_names = [f.slot for f in ext_frames if f.role == "target"]
-    int_names = [f.slot for f in int_frames if f.role == "target"]
+    ext_names = [f.slot for f in ext_frames if f.role == "target"] + [external_target]
+    int_names = [f.slot for f in int_frames if f.role == "target"] + [internal_target]
 
     blind_spots = []
 
     # 既存の基準ベース検出
     for criterion, rule in _criteria(lex).items():
-        ext_hits = _hits(external_text, rule["external"])
+        source = external_text
+        if criterion == "causal_scope_asymmetry":
+            # 規模の語で見る基準なので、対象の名前に含まれる「文化」「歴史」などは数えない
+            source = _without_names(external_text, ext_names)
+        ext_hits = _hits(source, rule["external"])
         int_hits = _hits(internal_text, rule["internal_positive"])
 
         if not ext_hits or not int_hits:
@@ -183,7 +193,12 @@ def analyze_self_application(
     int_scope, int_scope_evidence = _max_universalization_scope(internal_text, lex, int_names)
     scope_gap = ext_scope - int_scope
 
-    if scope_gap >= 2:
+    # 片方の文章が空なら比べる相手がないので、非対称とは言わない
+    comparable = bool(external_text.strip() and internal_text.strip())
+    # 実際に到達した階層の呼び名を使う(社会レベルを「文明・人類」とは言わない)
+    scope_label = lex.scale_labels.get(ext_scope, "より上位の")
+
+    if comparable and scope_gap >= 2:
         score = round(min(1.0, 0.45 + 0.15 * scope_gap), 3)
 
         blind_spots.append(
@@ -196,7 +211,7 @@ def analyze_self_application(
                 asymmetry_type="普遍化スコープの非対称",
                 score=score,
                 explanation=(
-                    f"{external_target}の局所事例は文明・文化・人類レベルへ一般化される一方、"
+                    f"{external_target}の局所事例は{scope_label}レベルへ一般化される一方、"
                     f"{internal_target}の問題は相対的に低い階層へ留められている。"
                     f"外部スコープ={ext_scope}, 内部スコープ={int_scope}。"
                 ),
@@ -228,7 +243,7 @@ def analyze_self_application(
 
     if universal:
         recursive_truth = (
-            f"あなたは、{external_target}の局所的な問題を文明・人類レベルまで一般化する一方、"
+            f"あなたは、{external_target}の局所的な問題を{scope_label}レベルまで一般化する一方、"
             f"{internal_target}の同型問題はそこまで普遍化していない可能性がある。"
         )
     else:

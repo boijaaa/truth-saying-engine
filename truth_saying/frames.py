@@ -14,22 +14,29 @@ _SLOT = r"(?P<slot>[^、。，\s「」『』]{1,20}?)"
 FRAMES = (
     # 「Xの問題は」「Xのこの問題は」
     (re.compile(_SLOT + r"の(?:この)?問題(?:は|が)"), "target"),
-    # 「Xでは」「Xには」
-    (re.compile(_SLOT + r"(?:では|には)"), "target"),
+    # 「Xでは」「Xには」(「Xではない」「Xではなく」「Xではありません」は否定なので拾わない)
+    (re.compile(_SLOT + r"(?:では(?!な[いくさ]|なかった|なかろ|ありませ)|には)"), "target"),
     # 文頭の主題「Xは」
-    # (「では」「には」の「は」は拾わない)
-    (re.compile(r"^(?:一方で|しかし|また|そして)?" + _SLOT + r"(?<![でに])は"), "target"),
+    # (「では」「には」「とは」の「は」は拾わない)
+    (re.compile(r"^(?:(?:一方で?|しかし|また|そして)、?)?" + _SLOT + r"(?<![でにと])は"), "target"),
     # 「Xに起因」「Xと関係している」など、原因を置く位置
     (re.compile(_SLOT + r"(?:に起因|に根ざ|に由来|と関係し|と関係す|のせい|が原因|に帰着)"), "cause"),
 )
 
 # slot の先頭に付いた接続語と、末尾の「の問題」は取り除く
-_LEADING = re.compile(r"^(?:さらには|ひいては|一方で|しかし|また|そして)")
+_LEADING = re.compile(r"^(?:さらには|ひいては|一方で?|しかし|また|そして)")
 _TRAILING = re.compile(r"の(?:この)?問題$")
+
+# slot の前に別の主題が残っているとき(「欧米は日本では」の「欧米は」)に取り除く。
+# 「いろは」のような語の一部を切らないよう、「は」の直前の文字で絞る
+_TOPIC_PREFIX = re.compile(r"^.*(?:ではなく|(?:(?<=[^ぁ-ん])|(?<=[れでに]))は(?!な[いく]))")
+
+# 「この問題は」の「こ」など、指示語の切れ端。対象名にはならない
+_FRAGMENTS = {"こ", "そ", "あ", "ど"}
 
 # 「さらには」「ひいては」を「さら＋には」のように誤って切らないよう、
 # フレーム照合の前に読点へ置き換える
-_CONNECTIVES = re.compile(r"さらには|ひいては")
+_CONNECTIVES = re.compile(r"さらには|ひいては|あるいは|もしくは|または|^実は")
 
 
 def _layers_in(sentence: str, lex: Lexicon) -> list[str]:
@@ -45,16 +52,22 @@ def extract_frames(text: str, lex: Lexicon | None = None) -> list[FrameHit]:
     hits: list[FrameHit] = []
     for i, sentence in enumerate(split_sentences(text)):
         layers = _layers_in(sentence, lex)
+        # 文頭の接続語は読点も残さず消す(残すと文頭の主題「Xは」に当たらなくなる)
+        body = _CONNECTIVES.sub("、", sentence).lstrip("、")
+        found = []
         seen = set()
         for pattern, role in FRAMES:
-            m = pattern.search(_CONNECTIVES.sub("、", sentence))
+            m = pattern.search(body)
             if not m:
                 continue
-            slot = _TRAILING.sub("", _LEADING.sub("", m.group("slot")))
-            if not slot or slot in lex.target_stopwords or (role, slot) in seen:
+            slot = _LEADING.sub("", _TOPIC_PREFIX.sub("", m.group("slot")))
+            slot = _TRAILING.sub("", slot)
+            if not slot or slot in _FRAGMENTS or slot in lex.target_stopwords or (role, slot) in seen:
                 continue
             seen.add((role, slot))
-            hits.append(FrameHit(i, sentence, role, slot, layers))
+            found.append((m.end("slot"), FrameHit(i, sentence, role, slot, layers)))
+        # 型の並び順ではなく、文中に現れた順に返す(「欧米は日本では」なら欧米が先)
+        hits.extend(hit for _, hit in sorted(found, key=lambda x: x[0]))
     return hits
 
 

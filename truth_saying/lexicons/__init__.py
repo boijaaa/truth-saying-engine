@@ -24,6 +24,7 @@ class Lexicon:
     negative_markers: tuple = ()
     rhetoric: dict = field(default_factory=dict)
     scale_levels: dict = field(default_factory=dict)
+    scale_labels: dict = field(default_factory=dict)
     target_stopwords: set = field(default_factory=set)
     value_ja: dict = field(default_factory=dict)
     violation_ja: dict = field(default_factory=dict)
@@ -53,6 +54,7 @@ def load_lexicon(name: str = DEFAULT_PACK) -> Lexicon:
         negative_markers=tuple(getattr(m, "NEGATIVE_MARKERS", ())),
         rhetoric=rhetoric,
         scale_levels=dict(sorted(scale.items())),
+        scale_labels=dict(getattr(m, "SCALE_LABELS", {})),
         target_stopwords=set(getattr(m, "TARGET_STOPWORDS", ())),
         value_ja=getattr(m, "VALUE_JA", {}),
         violation_ja=getattr(m, "VIOLATION_JA", {}),
