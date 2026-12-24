@@ -1,0 +1,77 @@
+import pytest
+
+from truth_saying import TruthSayingEngine
+from truth_saying.evaluation import evaluate
+from truth_saying.lexicons import PACKS
+
+PACK = "gpt_6_3_relational"
+engine = TruthSayingEngine(lexicon=PACK)
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("私は自由を求めている。", True), ("私は自由を求めていない。", False),
+    ("彼は自由を求めている。", False), ("自由が大切だ。", True),
+    ("彼は「私は自由を求める」と言った。", False),
+    ("私には干渉されたくない。", True), ("私は自由を重視しない。", False),
+    ("自由を求めていない。私は自由を望む。", True),
+])
+def test_speaker(text, expected):
+    result = engine.analyze_context(text)
+    assert ("autonomy" in result.protected_values) == expected
+    for clause in result.diagnostics["clauses"]:
+        assert text[clause["start"]:clause["end"]] == clause["text"]
+
+
+@pytest.mark.parametrize("text", ["彼は私の自由を奪った。", "私は彼に自由を奪われた。"])
+def test_actor(text):
+    row, = engine.analyze_context(text).diagnostics["clauses"]
+    assert (row["actor"], row["affected"]) == ("彼", "私")
+    assert "deprivation" in row["violations"]
+    assert not row["selected"]
+
+
+def test_action():
+    def find(text):
+        return engine.analyze_context(text, "部長").diagnostics["action_conflicts"]
+    first = "部長は社員の自由を尊重する。"
+    assert find(first + "本人に相談せず決定した。")[0]["value"] == "autonomy"
+    assert not find(first + "課長が勝手に決めた。")
+    assert not find(first + "部長は勝手に決めなかった。")
+    assert not find(first + "部長は顧客の行動を制限した。")
+    assert not find(first + "「勝手に決めた」と発言した。")
+    assert not find("自由。勝手に決めた。")
+
+
+@pytest.mark.parametrize("a,b,expected", [
+    ("申請すべきだ", "申請しなくていい", True),
+    ("投稿してもいい", "投稿は禁止", True),
+    ("申請すべきだ", "報告しなくていい", False),
+    ("申請すべきだ", "申請すべきだ", False),
+    ("「申請すべきだ」", "申請しなくていい", False),
+    ("申請すべきではない", "申請しなくていい", False),
+])
+def test_standards(a, b, expected):
+    r = engine.analyze_reflexive(a, b)
+    assert bool(r.diagnostics["standards"]) == expected
+
+
+def test_compare():
+    r = engine.compare_packs("私は自由と事実を重視する。")
+    assert set(r["results"]) == set(PACKS)
+    assert "自由" in r["shared"] and "事実" in r["shared"]
+    assert not engine.compare_packs("「自由」")["shared"]
+
+
+def test_evaluation():
+    report = evaluate([("自由", ["autonomy"]), ("自由", []), ("雨", ["autonomy"]),
+                       ("雨", [])], PACK, ["autonomy"])
+    assert report["tp"] == report["fp"] == report["tn"] == report["fn"] == 1
+    assert report["f1"] == report["false_positive_rate"] == 0.5
+    assert len(report["errors"]) == 2
+    assert evaluate([], PACK, ["autonomy"])["precision"] is None
+    with pytest.raises(ValueError):
+        evaluate([], PACK, ["typo"])
+
+
+def test_direct_quote_not_a_demand():
+    assert not engine.analyze_reflexive("「全て報告」と聞いた", "秘密にしたい").blind_spots

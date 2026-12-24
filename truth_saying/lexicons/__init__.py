@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from importlib import import_module
 
 
-PACKS = ("claude_opus_5_5", "gemini_4_hydrogen")
+PACKS = ("claude_opus_5_5", "gemini_4_hydrogen", "gpt_6_3_relational")
 DEFAULT_PACK = "claude_opus_5_5"
 
 RHETORIC_LAYERS = (
@@ -29,6 +29,9 @@ class Lexicon:
     value_ja: dict = field(default_factory=dict)
     violation_ja: dict = field(default_factory=dict)
     target_ja: dict = field(default_factory=dict)
+    defense_patterns: dict = field(default_factory=dict)
+    value_conflicts: tuple = ()
+    relational_rules: dict = field(default_factory=dict)
 
 
 def load_lexicon(name: str = DEFAULT_PACK) -> Lexicon:
@@ -59,4 +62,7 @@ def load_lexicon(name: str = DEFAULT_PACK) -> Lexicon:
         value_ja=getattr(m, "VALUE_JA", {}),
         violation_ja=getattr(m, "VIOLATION_JA", {}),
         target_ja=getattr(m, "TARGET_JA", {}),
+        defense_patterns=getattr(m, "DEFENSE_PATTERNS", {}),
+        value_conflicts=getattr(m, "VALUE_CONFLICTS", ()),
+        relational_rules=getattr(m, "RELATIONAL_RULES", {}),
     )

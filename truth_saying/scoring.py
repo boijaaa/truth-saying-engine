@@ -102,3 +102,28 @@ def extract_signals(sentences: list[str], lex: Lexicon | None = None) -> Structu
         trajectory=trajectory,
         evidence=evidence,
     )
+
+
+def defense_candidates(sentences: list[str], lex: Lexicon) -> list[dict]:
+    """採点と独立に候補を記録。index は通常解析と共通、sentence は該当箇所。"""
+    candidates = []
+    for index, block in enumerate(sentences):
+        for sentence in re.split(r"(?<=[。！？!?])(?![」』])|(?<=[。！？!?][」』])", block):
+            for key, (label, terms) in lex.defense_patterns.items():
+                hits = _hits(sentence, terms)
+                if hits:
+                    candidates.append(dict(pattern=key, label=label, hits=hits,
+                                           sentence_index=index, sentence=sentence.strip()))
+    return candidates
+
+
+def contextual_signals(records, lex):
+    """Collect raw hits even when a statement is excluded from speaker scores."""
+    selected = []
+    for record in records:
+        for key, mapping in (("values", lex.protected_values), ("violations", lex.violations)):
+            record[key] = {label: found for label, terms in mapping.items()
+                           if (found := _hits(record["text"], terms))}
+        if record["selected"]:
+            selected.append(record["text"])
+    return selected

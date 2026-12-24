@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+from .relational import conflicts, timeline, units
 from .text import split_sentences
-from .scoring import extract_signals
+from .scoring import extract_signals, defense_candidates
 from .models import TruthResult
 from .self_application import analyze_self_application
 from .frames import extract_frames
@@ -12,7 +13,7 @@ class TruthSayingEngine:
     """通常解析と自己適用解析をまとめる入口。"""
 
     def __init__(self, min_confidence: float = 0.35, lexicon: str = DEFAULT_PACK):
-        """lexicon には辞書パック名(claude_opus_5_5 / gemini_4_hydrogen)を渡す。"""
+        """lexicon には辞書パック名(lexicons.PACKS を参照)を渡す。"""
         self.min_confidence = min_confidence
         self.lex = load_lexicon(lexicon)
 
@@ -68,6 +69,13 @@ class TruthSayingEngine:
                 f"{self.lex.violation_ja.get(violations[0], violations[0])}によって損なわれていると捉えている。"
             )
 
+        extra = {}
+        if self.lex.defense_patterns:
+            extra["defense_candidates"] = defense_candidates(sentences, self.lex)
+
+        if self.lex.value_conflicts:
+            extra["value_conflicts"] = list(conflicts(list(units(text)), self.lex))
+
         return TruthResult(
             statement=statement,
             confidence=confidence,
@@ -79,6 +87,7 @@ class TruthSayingEngine:
             trajectory=s.trajectory,
             evidence=s.evidence,
             diagnostics={
+                **extra,
                 "affect_score": round(s.affect_score, 3),
                 "protected_scores": dict(s.protected_scores),
                 "violation_scores": dict(s.violation_scores),
@@ -111,3 +120,50 @@ class TruthSayingEngine:
             internal_target,
             self.lex,
         )
+
+    def analyze_timeline(self, periods):
+        """同じ主体について、入力順に (時期名, 本文) を比較する。"""
+        return timeline(periods, self.lex)
+
+    def analyze_context(self, text: str, speaker: str | None = None):
+        """明示された主体で絞り込む。主語省略は候補として残す。"""
+        from .frames import contextual_frames
+        from .scoring import contextual_signals
+        from .relational import action_conflicts
+
+        topics = {word for terms in self.lex.protected_values.values() for word in terms}
+        records = contextual_frames(text, speaker, topics)
+        selected = contextual_signals(records, self.lex)
+        result = self.analyze("\n".join(selected))
+        result.diagnostics["clauses"] = records
+        if self.lex.value_conflicts:
+            result.diagnostics["action_conflicts"] = list(action_conflicts(records))
+            # 除外箇所をまたいで別の文に逆接が接続されるのを防ぐ。
+            masked = list(text)
+            for row in records:
+                if not row["selected"]:
+                    masked[row["start"]:row["end"]] = "。" * (row["end"] - row["start"])
+            result.diagnostics["value_conflicts"] = list(conflicts(list(units("".join(masked))), self.lex))
+        return result
+
+    def compare_packs(self, text: str, speaker: str | None = None):
+        """同じ文を全辞書で解析し、ラベル体系に依存しない一致語も返す。"""
+        from .lexicons import PACKS
+
+        results, index = {}, {}
+        for name in PACKS:
+            engine = TruthSayingEngine(min_confidence=self.min_confidence, lexicon=name)
+            result = engine.analyze_context(text, speaker)
+            results[name] = result
+            for row in result.diagnostics["clauses"]:
+                if row["selected"]:
+                    for kind in ("values", "violations"):
+                        for label, hits in row[kind].items():
+                            for word in hits:
+                                labels = index.setdefault(word, {}).setdefault(name, set())
+                                labels.add((kind, label))
+        matches = {word: {name: sorted(labels) for name, labels in groups.items()}
+                   for word, groups in index.items()}
+        return {"results": results,
+                "shared": {w: g for w, g in matches.items() if len(g) > 1},
+                "unique": {w: g for w, g in matches.items() if len(g) == 1}}
