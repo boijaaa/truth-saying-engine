@@ -97,6 +97,18 @@ _NEGATED = re.compile(
 # 語そのものに否定が含まれる希望表現。
 _LEXICAL_NEGATIVE = re.compile(r"干渉されたくない|馬鹿にされたくない|負けたくない|離れたくない|無理をしたくない|先を越されたくない")
 _SELF = {"私", "僕", "俺", "私たち", "自分", "我々"}
+# 「今回は」「結果は」のように、「は」「が」が付いても人を指さない語。完全一致だけで使う。
+# 会社、世間、家族など、人の集まりとして動く語は入れない。
+_NOT_PERSON = frozenset((
+    # 時
+    "今 今回 今度 今後 今日 今夜 今朝 今年 昨日 昨夜 明日 去年 来年 前回 次回 次 最近 最初 最後 途中 "
+    "当時 当初 当日 以前 以後 以降 昔 過去 現在 将来 普段 毎日 毎回 時間 時期 場合 場面 "
+    # 出来事と理由
+    "結果 原因 理由 問題 事情 状況 状態 事実 現実 本当 本来 実際 内容 条件 可能性 必要 意味 影響 変化 "
+    "出来事 事件 仕事 予定 約束 電話 連絡 返事 会話 話 言葉 関係 結婚 恋愛 生活 人生 環境 "
+    # 気持ちと体
+    "心 気 気分 気力 感情 不安 恐怖 不満 愛情 興味 記憶 頭 胸 体 身体 手 目 涙 声 息 呼吸 表情 態度"
+).split())
 
 
 def _within_phrase(clause, position, phrases):
@@ -120,15 +132,25 @@ def contextual_frames(text, speaker=None, topics=(), phrases=()):
             if not clause:
                 continue
             start = offset + match.start() + len(match.group()) - len(match.group().lstrip())
-            subject = _SUBJECT.match(clause)
+            subject, head = _SUBJECT.match(clause), 0
+            while (subject and subject["actor"] in _NOT_PERSON and subject["actor"] != speaker
+                   and not _within_phrase(clause, head + subject.end() - 1, phrases)):
+                # 「今回は彼が悪い」は「今回は」を飛ばして、次の主語を見る。
+                head += subject.end()
+                subject = _SUBJECT.match(clause[head:])
             if subject and (subject["actor"] in topics
-                            or _within_phrase(clause, subject.end() - 1, phrases)):
+                            or _within_phrase(clause, head + subject.end() - 1, phrases)):
                 subject = None
             actor = subject["actor"] if subject else None
-            rest = clause[subject.end():] if subject else clause
+            if actor and actor != speaker:
+                # 「今回私は」のように、時の語と主語が続けて書かれた形。
+                for name in _SELF | {speaker or ""}:
+                    if name and actor.endswith(name) and actor[:-len(name)] in _NOT_PERSON:
+                        actor = name
+            rest = clause[head + subject.end():] if subject else clause[head:]
             person = _PERSON.match(rest)
             affected = person["person"] if person else None
-            plain = _LEXICAL_NEGATIVE.sub("", rest)
+            plain = _LEXICAL_NEGATIVE.sub("", rest if subject else clause)
             for phrase in negative_phrases:
                 plain = plain.replace(phrase, "")
             negative = bool(_NEGATED.search(plain))

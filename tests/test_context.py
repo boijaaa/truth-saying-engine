@@ -110,3 +110,23 @@ def test_set_phrase(text, selected):
 def test_set_phrase_reaches_defense_candidates():
     r = engine.analyze_context("会いたい。仕方がなかった。考えないようにした。")
     assert [c["pattern"] for c in r.diagnostics["defense_candidates"]] == ["rationalization", "suppression"]
+
+
+@pytest.mark.parametrize("text,actor,selected", [
+    ("今回は仕方がなかった。", None, True), ("結果は仕方がない。", None, True),
+    ("今回は彼が自由を奪った。", "彼", False),      # 次の主語を見る
+    ("今回は私が自由を選ぶ。", "私", True), ("今回私は自由を求める。", "私", True),
+    ("今日彼は自由を求める。", "今日彼", False),
+    ("今日子は自由を求める。", "今日子", False),    # 人の名前は時の語と混同しない
+    ("不安が消えない。", None, True), ("今は自由は不要。", None, False),
+    ("会社は自由を認めた。", "会社", False),        # 人の集まりは今までどおり
+    ("今回は彼の自由だ。", None, True),
+])
+def test_not_person(text, actor, selected):
+    row = engine.analyze_context(text).diagnostics["clauses"][0]
+    assert (row["actor"], row["selected"]) == (actor, selected)
+
+
+def test_not_person_can_be_named_as_speaker():
+    row = engine.analyze_context("声は自由を求める。", "声").diagnostics["clauses"][0]
+    assert row["actor"] == "声" and row["selected"]
