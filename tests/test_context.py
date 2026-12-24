@@ -75,3 +75,38 @@ def test_evaluation():
 
 def test_direct_quote_not_a_demand():
     assert not engine.analyze_reflexive("「全て報告」と聞いた", "秘密にしたい").blind_spots
+
+
+def _words(lex):
+    for groups in (lex.protected_values, lex.violations):
+        for terms in groups.values():
+            yield from terms
+    for _, terms in lex.defense_patterns.values():
+        yield from terms
+
+
+@pytest.mark.parametrize("pack", PACKS)
+def test_every_word_survives_context(pack):
+    """辞書の語が、それだけの文で主語や否定と読まれて外れないこと。"""
+    e = TruthSayingEngine(lexicon=pack)
+    dropped = [w for w in _words(e.lex)
+               if not e.analyze_context(w + "。").diagnostics["clauses"][0]["selected"]]
+    assert not dropped
+
+
+@pytest.mark.parametrize("text,selected", [
+    ("仕方がなかった。", True), ("しかし仕方がなかった。", True), ("私は仕方がなかった。", True),
+    ("拒否権がない。", True), ("面子が立たない。", True),
+    ("彼は仕方がなかった。", False),                # 別の人の話
+    ("「仕方がなかった」と言われた。", False),      # 引用
+    ("仕方がなかったわけではない。", False),        # 決まり文句ごと否定
+    ("自由がない。", False),                        # 決まり文句ではない否定
+])
+def test_set_phrase(text, selected):
+    row = engine.analyze_context(text).diagnostics["clauses"][0]
+    assert row["selected"] == selected
+
+
+def test_set_phrase_reaches_defense_candidates():
+    r = engine.analyze_context("会いたい。仕方がなかった。考えないようにした。")
+    assert [c["pattern"] for c in r.diagnostics["defense_candidates"]] == ["rationalization", "suppression"]

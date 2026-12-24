@@ -132,7 +132,10 @@ class TruthSayingEngine:
         from .relational import action_conflicts
 
         topics = {word for terms in self.lex.protected_values.values() for word in terms}
-        records = contextual_frames(text, speaker, topics)
+        phrases = {word for groups in (self.lex.protected_values, self.lex.violations)
+                   for terms in groups.values() for word in terms}
+        phrases |= {word for _, terms in self.lex.defense_patterns.values() for word in terms}
+        records = contextual_frames(text, speaker, topics, phrases)
         selected = contextual_signals(records, self.lex)
         result = self.analyze("\n".join(selected))
         result.diagnostics["clauses"] = records

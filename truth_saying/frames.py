@@ -99,9 +99,20 @@ _LEXICAL_NEGATIVE = re.compile(r"干渉されたくない|馬鹿にされたく�
 _SELF = {"私", "僕", "俺", "私たち", "自分", "我々"}
 
 
-def contextual_frames(text, speaker=None, topics=()):
-    """原文位置を保ち、引用と地の文を分ける。省略主語は推定しない。"""
+def _within_phrase(clause, position, phrases):
+    """position の文字が、辞書の決まり文句の途中にあるか。"""
+    return any(m.start() < position < m.end()
+               for p in phrases for m in re.finditer(re.escape(p), clause))
+
+
+def contextual_frames(text, speaker=None, topics=(), phrases=()):
+    """原文位置を保ち、引用と地の文を分ける。省略主語は推定しない。
+
+    phrases は辞書の語。「仕方がなかった」のような決まり文句の中の
+    「が」「は」「ない」を、主語や否定と読まないために使う。
+    """
     records = []
+    negative_phrases = [p for p in phrases if _NEGATED.search(p)]
 
     def add(fragment, offset, quoted):
         for match in re.finditer(r"[^。！？!?、，\n]+", fragment):
@@ -110,13 +121,17 @@ def contextual_frames(text, speaker=None, topics=()):
                 continue
             start = offset + match.start() + len(match.group()) - len(match.group().lstrip())
             subject = _SUBJECT.match(clause)
-            if subject and subject["actor"] in topics:
+            if subject and (subject["actor"] in topics
+                            or _within_phrase(clause, subject.end() - 1, phrases)):
                 subject = None
             actor = subject["actor"] if subject else None
             rest = clause[subject.end():] if subject else clause
             person = _PERSON.match(rest)
             affected = person["person"] if person else None
-            negative = bool(_NEGATED.search(_LEXICAL_NEGATIVE.sub("", rest)))
+            plain = _LEXICAL_NEGATIVE.sub("", rest)
+            for phrase in negative_phrases:
+                plain = plain.replace(phrase, "")
+            negative = bool(_NEGATED.search(plain))
             if re.search(r"(?:を|が)奪われ", rest):
                 # 「私は彼に自由を奪われた」
                 actor, affected = affected, actor
